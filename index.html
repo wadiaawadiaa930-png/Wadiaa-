@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WADIAA | وديعة — ماسح البطاقات الشامل</title>
+
+  <meta name="theme-color" content="#0c3559" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="وديعة" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@600;700;800&family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet" />
+
+  <!-- مكتبة jsQR لمسح رموز QR من بث الكاميرا والصور المرفوعة من المعرض -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jsqr/1.4.0/jsQR.min.js"></script>
+  <!-- مكتبة qrcodejs لرسم رمز QR الممسوح على عنصر Canvas -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+  <style>
+    /* لوحة الألوان المعتمدة لتطبيق WADIAA | وديعة */
+    :root {
+      --navy: #0c3559;
+      --teal: #0b8a74;
+      --amber: #e39e2b;
+      --bg: #f4f7fa;
+      --card: #ffffff;
+      --text: #102030;
+      --border: #d9e2ec;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      font-family: 'Tajawal', 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      overflow-x: hidden;
+    }
+
+    body {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 16px;
+    }
+
+    /* الحاوية الرئيسية للماسح المستقل */
+    .scanner-card {
+      width: 100%;
+      max-width: 440px;
+      background-color: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 22px 20px;
+      box-shadow: 0 12px 30px rgba(12, 53, 89, 0.08);
+    }
+
+    /* ترويسة العلامة التجارية والشعار الهندسي البسيط */
+    .brand-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding-bottom: 16px;
+      margin-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .emblem {
+      width: 48px;
+      height: 48px;
+      border-radius: 14px;
+      background-color: var(--navy);
+      border: 2px solid var(--amber);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 800;
+      color: var(--navy);
+      font-family: 'Inter', 'Tajawal', sans-serif;
+      line-height: 1.25;
+    }
+
+    .brand-subtitle {
+      margin: 3px 0 0;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--teal);
+    }
+
+    /* تبويبا الكاميرا والمعرض */
+    .tab-bar {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      padding: 5px;
+      border-radius: 14px;
+      background-color: var(--bg);
+      border: 1px solid var(--border);
+      margin-bottom: 16px;
+    }
+
+    .tab-btn {
+      padding: 11px 12px;
+      border: none;
+      border-radius: 10px;
+      background-color: transparent;
+      color: var(--navy);
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: background-color 0.2s ease, color 0.2s ease, transform 0.1s ease;
+    }
+
+    .tab-btn.active {
+      background-color: var(--navy);
+      color: #ffffff;
+    }
+
+    .tab-btn:active {
+      transform: scale(0.98);
+    }
+
+    .tab-panel {
+      display: none;
+    }
+
+    .tab-panel.active {
+      display: block;
+    }
+
+    /* الإطار المربع لتشغيل الكاميرا عند النقر أو الضغط */
+    .camera-viewport {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      border-radius: 16px;
+      background-color: var(--navy);
+      border: 2px solid var(--border);
+      overflow: hidden;
+      cursor: pointer;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: border-color 0.2s ease, transform 0.12s ease;
+    }
+
+    .camera-viewport:active {
+      transform: scale(0.99);
+    }
+
+    .camera-viewport.live {
+      border-color: var(--teal);
+      cursor: default;
+    }
+
+    #video-preview {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: none;
+    }
+
+    #video-preview.visible {
+      display: block;
+    }
+
+    .camera-prompt {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 20px;
+      text-align: center;
+      background-color: rgba(12, 53, 89, 0.9);
+      color: #ffffff;
+    }
+
+    .camera-prompt.hidden {
+      display: none;
+    }
+
+    .prompt-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      background-color: var(--amber);
+    }
+
+    .prompt-label {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+      line-height: 1.5;
+      color: #ffffff;
+    }
+
+    /* منطقة اختيار صورة من المعرض */
+    .gallery-dropzone {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      min-height: 220px;
+      padding: 28px 18px;
+      border-radius: 16px;
+      border: 2px dashed var(--teal);
+      background-color: var(--bg);
+      color: var(--navy);
+      text-align: center;
+      cursor: pointer;
+      transition: background-color 0.2s ease;
+    }
+
+    .gallery-dropzone:hover {
+      background-color: #e9f1f6;
+    }
+
+    .gallery-title {
+      margin: 10px 0 4px;
+      font-size: 15px;
+      font-weight: 800;
+      color: var(--navy);
+    }
+
+    .gallery-hint {
+      margin: 0;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--teal);
+    }
+
+    #gallery-file-input {
+      display: none;
+    }
+
+    /* منطقة عرض النتيجة دون إظهار نص الرابط الخام */
+    .result-box {
+      display: none;
+      margin-top: 18px;
+      padding: 18px 16px;
+      border-radius: 16px;
+      background-color: var(--bg);
+      border: 1px solid var(--teal);
+      text-align: center;
+    }
+
+    .result-box.visible {
+      display: block;
+    }
+
+    .result-heading {
+      margin: 0 0 14px;
+      font-size: 16px;
+      font-weight: 800;
+      color: var(--navy);
+    }
+
+    .qr-canvas-frame {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: fit-content;
+      margin: 0 auto 16px;
+      padding: 10px;
+      border-radius: 12px;
+      background-color: #ffffff;
+      border: 1px solid var(--border);
+    }
+
+    #qr-result-canvas {
+      display: block;
+      width: 172px;
+      height: 172px;
+    }
+
+    .result-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .open-url-btn {
+      width: 100%;
+      padding: 13px 18px;
+      border-radius: 12px;
+      background-color: var(--teal);
+      color: #ffffff;
+      text-decoration: none;
+      font-size: 15px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background-color 0.2s ease, transform 0.1s ease;
+    }
+
+    .open-url-btn:hover {
+      background-color: #09725f;
+    }
+
+    .open-url-btn:active {
+      transform: scale(0.98);
+    }
+
+    .scan-again-btn {
+      width: 100%;
+      padding: 12px 18px;
+      border-radius: 12px;
+      background-color: #ffffff;
+      color: var(--navy);
+      border: 1.5px solid var(--navy);
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: background-color 0.2s ease, transform 0.1s ease;
+    }
+
+    .scan-again-btn:hover {
+      background-color: var(--bg);
+    }
+
+    .scan-again-btn:active {
+      transform: scale(0.98);
+    }
+  </style>
+</head>
+<body>
+  <main class="scanner-card">
+    <!-- ترويسة WADIAA | وديعة مع شعار هندسي بسيط -->
+    <header class="brand-header">
+      <div class="emblem" aria-hidden="true">
+        <svg width="26" height="26" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <polygon points="14,3 24,8.5 24,19.5 14,25 4,19.5 4,8.5" stroke="#e39e2b" stroke-width="2" />
+          <polygon points="14,8 19.5,11 19.5,17 14,20 8.5,17 8.5,11" fill="#0b8a74" />
+          <circle cx="14" cy="14" r="2.2" fill="#ffffff" />
+        </svg>
+      </div>
+      <div>
+        <h1 class="brand-title">WADIAA | وديعة</h1>
+        <p class="brand-subtitle">ماسح البطاقات الشامل</p>
+      </div>
+    </header>
+
+    <!-- تبويبا التبديل: الكاميرا والمعرض -->
+    <nav class="tab-bar" aria-label="أوضاع المسح">
+      <button id="btn-tab-camera" class="tab-btn active" type="button">الكاميرا</button>
+      <button id="btn-tab-gallery" class="tab-btn" type="button">المعرض</button>
+    </nav>
+
+    <!-- تبويب الكاميرا -->
+    <section id="panel-camera" class="tab-panel active" aria-label="المسح بالكاميرا">
+      <div
+        id="camera-viewport"
+        class="camera-viewport"
+        role="button"
+        tabindex="0"
+        aria-label="اضغط هنا لتشغيل الكاميرا"
+      >
+        <video id="video-preview" playsinline muted></video>
+        <div id="camera-prompt" class="camera-prompt">
+          <span class="prompt-dot" aria-hidden="true"></span>
+          <p id="camera-prompt-text" class="prompt-label">اضغط هنا لتشغيل الكاميرا</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- تبويب المعرض -->
+    <section id="panel-gallery" class="tab-panel" aria-label="المسح من المعرض">
+      <label for="gallery-file-input" class="gallery-dropzone">
+        <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#0b8a74" stroke-width="2" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="16" rx="3" />
+          <circle cx="8.5" cy="9.5" r="1.5" />
+          <path d="M21 15l-5-5L5 20" />
+        </svg>
+        <p class="gallery-title">اختر صورة من المعرض</p>
+        <p class="gallery-hint">PNG, JPG, WEBP</p>
+      </label>
+      <input id="gallery-file-input" type="file" accept="image/*" />
+    </section>
+
+    <!-- منطقة النتيجة دون إظهار نص الرابط الخام -->
+    <section id="result-box" class="result-box" aria-live="polite">
+      <p class="result-heading">تم فك التشفير بنجاح</p>
+      <div class="qr-canvas-frame">
+        <canvas id="qr-result-canvas" width="172" height="172"></canvas>
+      </div>
+      <div class="result-actions">
+        <a
+          id="open-url-btn"
+          class="open-url-btn"
+          href="#"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          فتح الرابط
+        </a>
+        <button id="scan-again-btn" class="scan-again-btn" type="button">
+          مسح مرة أخرى
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // =========================================================================
+    // ثوابت التشفير وفك التشفير والتحقق من الرابط
+    // =========================================================================
+    const SECRET_KEY = "WADIAA-2026-KEY";
+    const PREFIX = "WADIAA_ENC:";
+    const DEFAULT_CAMERA_LABEL = "اضغط هنا لتشغيل الكاميرا";
+
+    /**
+     * فك تشفير البيانات المبدوءة بـ WADIAA_ENC: عبر فك Base64 الآمن لـ UTF-8 ثم عملية XOR
+     */
+    function decryptPayload(rawText) {
+      if (typeof rawText !== "string") return null;
+      const trimmed = rawText.trim();
+      if (!trimmed.startsWith(PREFIX)) return null;
+
+      try {
+        const encodedPart = trimmed.slice(PREFIX.length).trim();
+        if (!encodedPart) return null;
+
+        const binaryStr = atob(encodedPart);
+        const unxoredBytes = new Uint8Array(binaryStr.length);
+        for (let i = 0; i < binaryStr.length; i++) {
+          unxoredBytes[i] = binaryStr.charCodeAt(i) ^ SECRET_KEY.charCodeAt(i % SECRET_KEY.length);
+        }
+
+        if (typeof TextDecoder === "function") {
+          return new TextDecoder("utf-8", { fatal: true }).decode(unxoredBytes);
+        }
+
+        let latin1 = "";
+        for (let i = 0; i < unxoredBytes.length; i++) {
+          latin1 += String.fromCharCode(unxoredBytes[i]);
+        }
+        return decodeURIComponent(escape(latin1));
+      } catch (err) {
+        return null;
+      }
+    }
+
+    /**
+     * استخراج الجزء الذي يسبق " | " عند وجوده والتحقق من صحة رابط http/https
+     */
+    function extractValidHttpUrl(decryptedText) {
+      if (typeof decryptedText !== "string") return null;
+      const rawCandidate = decryptedText.includes(" | ")
+        ? decryptedText.split(" | ")[0].trim()
+        : decryptedText.trim();
+
+      if (!/^https?:\/\//i.test(rawCandidate)) return null;
+
+      try {
+        const urlObj = new URL(rawCandidate);
+        if (urlObj.protocol === "http:" || urlObj.protocol === "https:") {
+          return urlObj.href;
+        }
+        return null;
+      } catch (err) {
+        return null;
+      }
+    }
+
+    // =========================================================================
+    // عناصر واجهة الماسح المستقل
+    // =========================================================================
+    const btnTabCamera = document.getElementById("btn-tab-camera");
+    const btnTabGallery = document.getElementById("btn-tab-gallery");
+    const panelCamera = document.getElementById("panel-camera");
+    const panelGallery = document.getElementById("panel-gallery");
+
+    const cameraViewport = document.getElementById("camera-viewport");
+    const videoPreview = document.getElementById("video-preview");
+    const cameraPrompt = document.getElementById("camera-prompt");
+    const cameraPromptText = document.getElementById("camera-prompt-text");
+
+    const galleryFileInput = document.getElementById("gallery-file-input");
+    const resultBox = document.getElementById("result-box");
+    const qrResultCanvas = document.getElementById("qr-result-canvas");
+    const openUrlBtn = document.getElementById("open-url-btn");
+    const scanAgainBtn = document.getElementById("scan-again-btn");
+
+    // لوحة رسم خارجية لفحص إطارات الكاميرا وصور المعرض عبر jsQR
+    const offscreenCanvas = document.createElement("canvas");
+    const offscreenCtx = offscreenCanvas.getContext("2d", { willReadFrequently: true });
+
+    let currentTab = "camera";
+    let activeStream = null;
+    let isScanning = false;
+    let isStarting = false;
+    let rafId = null;
+
+    function setCameraPrompt(text) {
+      cameraPromptText.textContent = text;
+      cameraPrompt.classList.remove("hidden");
+    }
+
+    function hideResult() {
+      resultBox.classList.remove("visible");
+      openUrlBtn.removeAttribute("href");
+    }
+
+    /**
+     * إيقاف جميع مسارات الكاميرا وحلقة المسح
+     */
+    function stopCameraTracks() {
+      isScanning = false;
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      if (activeStream) {
+        activeStream.getTracks().forEach((track) => track.stop());
+        activeStream = null;
+      }
+      if (videoPreview.srcObject && typeof videoPreview.srcObject.getTracks === "function") {
+        videoPreview.srcObject.getTracks().forEach((track) => track.stop());
+      }
+      videoPreview.srcObject = null;
+      videoPreview.classList.remove("visible");
+      cameraViewport.classList.remove("live");
+    }
+
+    /**
+     * رسم رمز QR الممسوح على عنصر Canvas عبر مكتبة qrcodejs
+     */
+    function renderQrOntoCanvas(qrData) {
+      if (typeof QRCode !== "function") return;
+      const ctx = qrResultCanvas.getContext("2d");
+      ctx.clearRect(0, 0, qrResultCanvas.width, qrResultCanvas.height);
+
+      const tempHolder = document.createElement("div");
+      new QRCode(tempHolder, {
+        text: qrData,
+        width: qrResultCanvas.width,
+        height: qrResultCanvas.height,
+        colorDark: "#0c3559",
+        colorLight: "#ffffff",
+        correctLevel: QRCode.CorrectLevel.M
+      });
+
+      const drawFromTemp = () => {
+        const renderedCanvas = tempHolder.querySelector("canvas");
+        if (renderedCanvas) {
+          ctx.drawImage(renderedCanvas, 0, 0, qrResultCanvas.width, qrResultCanvas.height);
+          return true;
+        }
+        const renderedImg = tempHolder.querySelector("img");
+        if (renderedImg && renderedImg.complete) {
+          ctx.drawImage(renderedImg, 0, 0, qrResultCanvas.width, qrResultCanvas.height);
+          return true;
+        }
+        return false;
+      };
+
+      if (!drawFromTemp()) {
+        const renderedImg = tempHolder.querySelector("img");
+        if (renderedImg) {
+          renderedImg.onload = () => drawFromTemp();
+        }
+      }
+    }
+
+    /**
+     * فك تشفير النص الممسوح وعرض بطاقة النتيجة عند وجود رابط http/https صالح
+     */
+    function handleScannedData(rawQrValue) {
+      const decrypted = decryptPayload(rawQrValue);
+      if (!decrypted) return false;
+
+      const validUrl = extractValidHttpUrl(decrypted);
+      if (!validUrl) return false;
+
+      stopCameraTracks();
+      renderQrOntoCanvas(rawQrValue);
+
+      openUrlBtn.href = validUrl;
+      openUrlBtn.setAttribute("href", validUrl);
+      openUrlBtn.setAttribute("target", "_blank");
+      openUrlBtn.setAttribute("rel", "noopener noreferrer");
+
+      resultBox.classList.add("visible");
+      setCameraPrompt(DEFAULT_CAMERA_LABEL);
+      return true;
+    }
+
+    /**
+     * طلب الكاميرا الخلفية أولاً ثم الرجوع إلى { video: true } عند الحاجة
+     */
+    async function acquireCameraStream() {
+      if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== "function") {
+        throw new Error("Camera unavailable");
+      }
+      try {
+        return await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { exact: "environment" } },
+          audio: false
+        });
+      } catch (err) {
+        return await navigator.mediaDevices.getUserMedia({
+          video: true,
+          audio: false
+        });
+      }
+    }
+
+    /**
+     * مسح إطارات الفيديو باستمرار عبر jsQR
+     */
+    function scanFrameLoop() {
+      if (!isScanning) return;
+
+      if (
+        videoPreview.readyState === videoPreview.HAVE_ENOUGH_DATA &&
+        videoPreview.videoWidth > 0 &&
+        videoPreview.videoHeight > 0
+      ) {
+        offscreenCanvas.width = videoPreview.videoWidth;
+        offscreenCanvas.height = videoPreview.videoHeight;
+        offscreenCtx.drawImage(videoPreview, 0, 0, offscreenCanvas.width, offscreenCanvas.height);
+
+        const imageData = offscreenCtx.getImageData(0, 0, offscreenCanvas.width, offscreenCanvas.height);
+        const code = jsQR(imageData.data, imageData.width, imageData.height, {
+          inversionAttempts: "attemptBoth"
+        });
+
+        if (code && code.data) {
+          if (handleScannedData(code.data)) {
+            return;
+          }
+        }
+      }
+
+      rafId = requestAnimationFrame(scanFrameLoop);
+    }
+
+    /**
+     * تشغيل الكاميرا المضمنة عند النقر أو الضغط على الإطار المربع
+     */
+    async function launchCamera() {
+      if (isStarting || isScanning) return;
+      isStarting = true;
+      hideResult();
+      setCameraPrompt("جاري تشغيل الكاميرا...");
+
+      try {
+        const stream = await acquireCameraStream();
+        activeStream = stream;
+        videoPreview.srcObject = stream;
+        videoPreview.setAttribute("playsinline", "true");
+        await videoPreview.play();
+
+        videoPreview.classList.add("visible");
+        cameraViewport.classList.add("live");
+        cameraPrompt.classList.add("hidden");
+        isScanning = true;
+        scanFrameLoop();
+      } catch (err) {
+        stopCameraTracks();
+        setCameraPrompt(DEFAULT_CAMERA_LABEL);
+      } finally {
+        isStarting = false;
+      }
+    }
+
+    /**
+     * فحص صورة مختارة من المعرض عبر Canvas ومكتبة jsQR
+     */
+    function scanGalleryFile(file) {
+      if (!file) return;
+      hideResult();
+
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const maxDimension = 1280;
+          let targetWidth = img.naturalWidth || img.width;
+          let targetHeight = img.naturalHeight || img.height;
+
+          if (targetWidth > maxDimension || targetHeight > maxDimension) {
+            const scale = Math.min(maxDimension / targetWidth, maxDimension / targetHeight);
+            targetWidth = Math.round(targetWidth * scale);
+            targetHeight = Math.round(targetHeight * scale);
+          }
+
+          offscreenCanvas.width = targetWidth;
+          offscreenCanvas.height = targetHeight;
+          offscreenCtx.clearRect(0, 0, targetWidth, targetHeight);
+          offscreenCtx.drawImage(img, 0, 0, targetWidth, targetHeight);
+
+          const imageData = offscreenCtx.getImageData(0, 0, targetWidth, targetHeight);
+          const code = jsQR(imageData.data, imageData.width, imageData.height, {
+            inversionAttempts: "attemptBoth"
+          });
+
+          if (code && code.data) {
+            handleScannedData(code.data);
+          }
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    /**
+     * التبديل بين تبويب الكاميرا وتبويب المعرض
+     */
+    function switchMode(mode) {
+      currentTab = mode;
+      hideResult();
+
+      if (mode === "camera") {
+        btnTabCamera.classList.add("active");
+        btnTabGallery.classList.remove("active");
+        panelCamera.classList.add("active");
+        panelGallery.classList.remove("active");
+        setCameraPrompt(DEFAULT_CAMERA_LABEL);
+      } else {
+        stopCameraTracks();
+        btnTabGallery.classList.add("active");
+        btnTabCamera.classList.remove("active");
+        panelGallery.classList.add("active");
+        panelCamera.classList.remove("active");
+        galleryFileInput.value = "";
+      }
+    }
+
+    // ربط الأحداث
+    btnTabCamera.addEventListener("click", () => switchMode("camera"));
+    btnTabGallery.addEventListener("click", () => switchMode("gallery"));
+
+    cameraViewport.addEventListener("click", () => {
+      launchCamera();
+    });
+
+    cameraViewport.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        launchCamera();
+      }
+    });
+
+    galleryFileInput.addEventListener("change", (event) => {
+      const file = event.target.files && event.target.files[0];
+      if (file) {
+        scanGalleryFile(file);
+      }
+    });
+
+    openUrlBtn.addEventListener("click", (event) => {
+      const href = openUrlBtn.getAttribute("href");
+      if (!href || href === "#" || !/^https?:\/\//i.test(href)) {
+        event.preventDefault();
+        return;
+      }
+      event.preventDefault();
+      const opened = window.open(href, "_blank", "noopener,noreferrer");
+      if (opened) {
+        opened.opener = null;
+      }
+    });
+
+    scanAgainBtn.addEventListener("click", () => {
+      hideResult();
+      if (currentTab === "camera") {
+        launchCamera();
+      } else {
+        galleryFileInput.value = "";
+        galleryFileInput.click();
+      }
+    });
+
+    window.addEventListener("pagehide", () => {
+      stopCameraTracks();
+    });
+  </script>
+</body>
+</html>
